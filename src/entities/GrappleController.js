@@ -167,6 +167,29 @@ const REACH_SIDE_RATIO = 0.45;
 const REACH_UP_RATIO = 0.85;
 
 /*
+ * Minimos en pixeles, que no dependen de la pantalla.
+ *
+ * Hacen falta porque el mundo no escala igual que el encuadre: las
+ * estructuras del primer plano tienen un tamano fijo, mientras que
+ * los fondos y los personajes encogen con la pantalla. En un movil de
+ * 360 px de alto, el colgante que acompana al enemigo de tejado queda
+ * a unos 370 px del suelo, por encima del 85% del alto: sin este
+ * minimo el jugador no podria subir a ninguna torre, que es justo lo
+ * que esos colgantes existen para permitir.
+ */
+const REACH_SIDE_MIN = 180;
+const REACH_UP_MIN = 430;
+
+/*
+ * En una pantalla muy ancha el fondo se amplia por el ancho, asi que
+ * los colgantes de las ramas suben con el: medido en 2560x1080 llegan
+ * a estar a 1000 px del suelo, por encima del 85% del alto. Con este
+ * termino el alcance acompana a ese zoom y las ramas siguen siendo
+ * agarrables.
+ */
+const REACH_UP_WIDTH_RATIO = 0.42;
+
+/*
  * Parte de la animacion de lanzamiento que el ninja pasa todavia en
  * el suelo, tirando la cadena. El resto la emplea en subir.
  *
@@ -660,20 +683,35 @@ export default class GrappleController {
     }
 
     getSideReach() {
-        return (
+        const alto =
             Math.max(
                 1,
                 this.scene?.scale?.height ?? 1
-            ) * REACH_SIDE_RATIO
+            );
+
+        return Math.max(
+            REACH_SIDE_MIN,
+            alto * REACH_SIDE_RATIO
         );
     }
 
     getUpReach() {
-        return (
+        const alto =
             Math.max(
                 1,
                 this.scene?.scale?.height ?? 1
-            ) * REACH_UP_RATIO
+            );
+
+        const ancho =
+            Math.max(
+                1,
+                this.scene?.scale?.width ?? 1
+            );
+
+        return Math.max(
+            REACH_UP_MIN,
+            alto * REACH_UP_RATIO,
+            ancho * REACH_UP_WIDTH_RATIO
         );
     }
 

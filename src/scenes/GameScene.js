@@ -1696,12 +1696,21 @@ export default class GameScene extends Phaser.Scene {
                         ENEMIES_PER_ROUND,
 
                     onWaveStart:
-                        (number, enemies) =>
+                        (number, enemies) => {
                             this.roundBanner
                                 ?.showRound(
                                     number,
                                     enemies
-                                ),
+                                );
+
+                            /*
+                             * Cada ronda reparte las estructuras en
+                             * otro orden, para que el escenario no se
+                             * repita igual toda la partida.
+                             */
+                            this.obstacleManager
+                                ?.reshuffle?.();
+                        },
 
                     onAllWavesFinished:
                         (rounds) =>

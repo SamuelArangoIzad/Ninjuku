@@ -145,6 +145,22 @@ const PLATFORM_KEYS = [
 /*
  * Hueco entre la plataforma y la casa que tiene delante.
  */
+/*
+ * Estructuras lo bastante altas como para que se aposte un enemigo de
+ * tejado en ellas. Es la misma lista que usa RoofEnemyManager: si se
+ * cambia alla, hay que cambiarla aqui.
+ *
+ * Importa para el reparto: dos estructuras bajas seguidas dejarian un
+ * tramo sin ninguna torre, y los enemigos de tejado se quedarian sin
+ * sitio donde apostarse.
+ */
+const TALL_KEYS = [
+    "obstacle-1",
+    "obstacle-2",
+    "obstacle-5",
+    "obstacle-6"
+];
+
 const PLATFORM_GAP = 14;
 
 /*
@@ -301,6 +317,32 @@ export default class ObstacleManager {
 
         this.sequenceIndex = 0;
 
+        /*
+         * De donde salen los numeros al azar. Se puede sustituir
+         * desde fuera para poder probar el reparto.
+         */
+        this.random =
+            typeof configuration.random === "function"
+                ? configuration.random
+                : Math.random;
+
+        /*
+         * Bolsa de estructuras pendientes de salir.
+         *
+         * Antes la secuencia era fija y se repetia igual toda la
+         * partida, asi que el escenario se veia siempre igual. Ahora
+         * se baraja: cada vuelta reparte las mismas estructuras en
+         * otro orden, de modo que no hay dos rondas iguales y aun asi
+         * todas acaban apareciendo.
+         */
+        this.bag = [];
+
+        /*
+         * Ultima estructura repartida, para no repetirla pegada y
+         * para no juntar dos bajas.
+         */
+        this.lastHouseKey = null;
+
         this.groundY = 0;
 
         /*
@@ -449,6 +491,13 @@ export default class ObstacleManager {
 
         this.sequenceIndex = 0;
 
+        /*
+         * Primer reparto de la partida, ya barajado.
+         */
+        this.lastHouseKey = null;
+
+        this.reshuffle();
+
         this.groundY =
             this.resolveGroundY();
 
@@ -590,6 +639,165 @@ export default class ObstacleManager {
         return this.obstacles;
     }
 
+    // =========================================================
+    // Reparto de estructuras
+    // =========================================================
+
+    static isTallKey(key) {
+        return TALL_KEYS.includes(key);
+    }
+
+    /*
+     * Siguiente estructura, sacada de una bolsa que ya viene ordenada
+     * de forma valida.
+     */
+    nextHouseKey() {
+        if (this.bag.length === 0) {
+            this.refillBag();
+        }
+
+        const key = this.bag.shift();
+
+        this.lastHouseKey = key;
+
+        return key;
+    }
+
+    /*
+     * Llena la bolsa con todas las estructuras en orden al azar, pero
+     * ya colocadas de forma que valga tal cual.
+     *
+     * Ordenarla entera de golpe, en vez de ir sacando la primera que
+     * encaje, evita el callejon sin salida del final: sacando sobre
+     * la marcha, la bolsa puede quedarse con una sola estructura baja
+     * justo cuando la anterior tambien lo era, y no hay mas remedio
+     * que juntarlas. Medido, pasaba unas tres veces por cada ciento
+     * veinte estructuras.
+     *
+     * El metodo es colocar primero las altas barajadas y repartir las
+     * bajas en los huecos entre ellas, una por hueco. Como entre dos
+     * huecos siempre hay una alta, dos bajas no pueden quedar
+     * pegadas, y con cuatro altas y dos bajas siempre hay sitio.
+     */
+    refillBag() {
+        const altas =
+            this.shuffled(
+                this.sequence.filter(
+                    (key) =>
+                        ObstacleManager.isTallKey(key)
+                )
+            );
+
+        const bajas =
+            this.shuffled(
+                this.sequence.filter(
+                    (key) =>
+                        !ObstacleManager.isTallKey(key)
+                )
+            );
+
+        /*
+         * Huecos donde cabe una baja: delante de cada alta y uno al
+         * final. Si lo ultimo repartido fue una baja, el hueco de
+         * delante no vale, porque quedarian pegadas.
+         */
+        const huecos = [];
+
+        const empiezaLibre =
+            !this.lastHouseKey ||
+            ObstacleManager.isTallKey(
+                this.lastHouseKey
+            );
+
+        for (
+            let i = empiezaLibre ? 0 : 1;
+            i <= altas.length;
+            i += 1
+        ) {
+            huecos.push(i);
+        }
+
+        const elegidos =
+            this.shuffled(huecos)
+                .slice(0, bajas.length)
+                .sort((a, b) => a - b);
+
+        const bolsa = [];
+
+        for (let i = 0; i <= altas.length; i += 1) {
+            const posicion = elegidos.indexOf(i);
+
+            if (posicion >= 0) {
+                bolsa.push(bajas[posicion]);
+            }
+
+            if (i < altas.length) {
+                bolsa.push(altas[i]);
+            }
+        }
+
+        /*
+         * Queda un caso que el reparto por huecos no cubre: que la
+         * primera de la bolsa nueva sea la misma que cerro la
+         * anterior. Se cambia por otra alta.
+         */
+        if (
+            this.lastHouseKey &&
+            bolsa[0] === this.lastHouseKey &&
+            bolsa.length > 1
+        ) {
+            const otra =
+                bolsa.findIndex(
+                    (key, i) =>
+                        i > 0 &&
+                        key !== this.lastHouseKey &&
+                        ObstacleManager.isTallKey(key)
+                );
+
+            if (otra > 0) {
+                bolsa[0] = bolsa[otra];
+                bolsa[otra] = this.lastHouseKey;
+            }
+        }
+
+        this.bag = bolsa;
+    }
+
+    /*
+     * Copia barajada, con Fisher-Yates.
+     */
+    shuffled(list) {
+        const copia = list.slice();
+
+        for (
+            let i = copia.length - 1;
+            i > 0;
+            i -= 1
+        ) {
+            const j =
+                Math.floor(this.random() * (i + 1));
+
+            const temporal = copia[i];
+
+            copia[i] = copia[j];
+            copia[j] = temporal;
+        }
+
+        return copia;
+    }
+
+    /*
+     * Rompe el reparto que venia y empieza otro. La escena lo llama
+     * al empezar cada ronda, para que ninguna se parezca a la
+     * anterior.
+     */
+    reshuffle() {
+        this.bag = [];
+
+        this.refillBag();
+    }
+
+
     /*
      * Asigna a la pareja la siguiente casa de la secuencia y la
      * plataforma que le corresponde, y recalcula su geometría.
@@ -605,10 +813,7 @@ export default class ObstacleManager {
 
         this.obstacleSerial += 1;
 
-        const houseKey =
-            this.sequence[
-                order % this.sequence.length
-            ];
+        const houseKey = this.nextHouseKey();
 
         this.sequenceIndex += 1;
 
