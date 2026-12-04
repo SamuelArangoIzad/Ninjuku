@@ -323,6 +323,8 @@ export default class GrappleController {
 
         this.hookId = null;
 
+        this.energy = configuration.energy ?? null;
+
         this.shurikenSystem =
             configuration.shurikenSystem ??
             null;
@@ -433,6 +435,10 @@ export default class GrappleController {
     // Consultas
     // =========================================================
 
+    isHooked() {
+        return this.state === HOOKED;
+    }
+
     isActive() {
         return this.state !== IDLE;
     }
@@ -493,6 +499,14 @@ export default class GrappleController {
 
         const pressed =
             Boolean(controls?.grapple?.());
+
+        // Regeneración fuera de HOOKED y drenaje continuo colgado.
+        // Cuando la energía se agota, suelta el agarre inmediatamente.
+        const hasEnergy = this.energy?.update(delta, this.state === HOOKED) ?? true;
+        if (!hasEnergy && this.state === HOOKED) {
+            this.release(sprite, controls);
+            return;
+        }
 
         if (this.state === IDLE) {
             if (pressed) {
@@ -561,6 +575,7 @@ export default class GrappleController {
     // =========================================================
 
     tryHook(sprite) {
+        if (this.energy && !this.energy.canHook()) return false;
         const hook =
             this.findReachableHook(sprite);
 
@@ -1102,14 +1117,12 @@ export default class GrappleController {
      * alto pasa: apuntar es elegir desde donde lanzar.
      */
     updateShuriken(sprite, controls) {
-        if (
-            !this.shurikenSystem ||
-            this.swingProgress === 0
-        ) {
-            return;
-        }
-
-        if (!controls?.attack?.()) {
+        // Consumir la pulsación incluso en posición vertical para que
+        // no quede un lanzamiento pendiente al iniciar el balanceo.
+        const requested = Boolean(
+            controls?.shuriken?.() || controls?.attack?.()
+        );
+        if (!requested || !this.shurikenSystem || this.swingProgress === 0) {
             return;
         }
 
